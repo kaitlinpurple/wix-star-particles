@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wix Star Particle Effect</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            overflow: hidden;
+            background: transparent;
+            width: 100%;
+            height: 100vh;
+        }
+        
+        #particleCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="particleCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('particleCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Mouse position
+        const mouse = {
+            x: null,
+            y: null,
+            radius: 150
+        };
+        
+        // Track mouse movement - handle both iframe and direct events
+        function updateMousePosition(event) {
+            mouse.x = event.clientX || event.x;
+            mouse.y = event.clientY || event.y;
+        }
+        
+        window.addEventListener('mousemove', updateMousePosition);
+        document.addEventListener('mousemove', updateMousePosition);
+        
+        // Particle class
+        class Particle {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.size = Math.random() * 3 + 1;
+                this.baseX = x;
+                this.baseY = y;
+                this.density = (Math.random() * 30) + 1;
+                
+                // Icy blue color variations
+                const blueShades = [
+                    '#87CEEB', // Sky blue
+                    '#B0E0E6', // Powder blue
+                    '#ADD8E6', // Light blue
+                    '#E0F6FF', // Very light blue
+                    '#AFEEEE', // Pale turquoise
+                    '#C6E2FF'  // Light steel blue
+                ];
+                this.color = blueShades[Math.floor(Math.random() * blueShades.length)];
+                
+                // Random velocity for gentle floating
+                this.vx = Math.random() * 0.5 - 0.25;
+                this.vy = Math.random() * 0.5 - 0.25;
+                
+                // Twinkling effect
+                this.alpha = Math.random() * 0.5 + 0.5;
+                this.alphaChange = Math.random() * 0.02 - 0.01;
+            }
+            
+            draw() {
+                // Twinkling effect
+                this.alpha += this.alphaChange;
+                if (this.alpha <= 0.3 || this.alpha >= 1) {
+                    this.alphaChange *= -1;
+                }
+                
+                ctx.globalAlpha = this.alpha;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.closePath();
+                ctx.fill();
+                
+                // Add a subtle glow effect
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = this.color;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.globalAlpha = 1;
+            }
+            
+            update() {
+                // Calculate distance from mouse
+                let dx = mouse.x - this.x;
+                let dy = mouse.y - this.y;
+                let distance = Math.sqrt(dx * dx + dy * dy);
+                
+                // Minimum distance threshold to prevent glitching
+                let minDistance = this.size * 2;
+                
+                // Apply movement based on mouse proximity
+                if (distance < mouse.radius && mouse.x != null && distance > minDistance) {
+                    // Force direction calculation
+                    let forceDirectionX = dx / distance;
+                    let forceDirectionY = dy / distance;
+                    
+                    // Maximum distance for effect
+                    let maxDistance = mouse.radius;
+                    let force = (maxDistance - distance) / maxDistance;
+                    
+                    // Directional movement
+                    let directionX = forceDirectionX * force * this.density;
+                    let directionY = forceDirectionY * force * this.density;
+                    
+                    this.x += directionX;
+                    this.y += directionY;
+                } else if (distance <= minDistance && mouse.x != null) {
+                    // Particle has reached the mouse - stay still
+                    // Do nothing, particle stays at current position
+                } else {
+                    // Return to base position with gentle float
+                    if (this.x !== this.baseX) {
+                        let dx = this.x - this.baseX;
+                        this.x -= dx / 20;
+                    }
+                    if (this.y !== this.baseY) {
+                        let dy = this.y - this.baseY;
+                        this.y -= dy / 20;
+                    }
+                    
+                    // Add gentle floating movement
+                    this.baseX += this.vx;
+                    this.baseY += this.vy;
+                    
+                    // Bounce off edges
+                    if (this.baseX < 0 || this.baseX > canvas.width) {
+                        this.vx *= -1;
+                    }
+                    if (this.baseY < 0 || this.baseY > canvas.height) {
+                        this.vy *= -1;
+                    }
+                }
+            }
+        }
+        
+        // Create particle array
+        let particleArray = [];
+        
+        function initParticles() {
+            particleArray = [];
+            // Calculate number of particles based on screen size
+            // Reduced for better performance in Wix
+            let numberOfParticles = Math.min((canvas.width * canvas.height) / 12000, 150);
+            
+            for (let i = 0; i < numberOfParticles; i++) {
+                let x = Math.random() * canvas.width;
+                let y = Math.random() * canvas.height;
+                particleArray.push(new Particle(x, y));
+            }
+        }
+        
+        // Animation loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            for (let i = 0; i < particleArray.length; i++) {
+                particleArray[i].update();
+                particleArray[i].draw();
+            }
+            
+            // Connect nearby particles with lines
+            connectParticles();
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Connect particles that are close to each other
+        function connectParticles() {
+            let opacityValue = 1;
+            for (let a = 0; a < particleArray.length; a++) {
+                for (let b = a; b < particleArray.length; b++) {
+                    let dx = particleArray[a].x - particleArray[b].x;
+                    let dy = particleArray[a].y - particleArray[b].y;
+                    let distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (distance < 120) {
+                        opacityValue = 1 - (distance / 120);
+                        ctx.strokeStyle = `rgba(135, 206, 235, ${opacityValue * 0.2})`;
+                        ctx.lineWidth = 0.5;
+                        ctx.beginPath();
+                        ctx.moveTo(particleArray[a].x, particleArray[a].y);
+                        ctx.lineTo(particleArray[b].x, particleArray[b].y);
+                        ctx.stroke();
+                    }
+                }
+            }
+        }
+        
+        // Initialize and start animation
+        initParticles();
+        animate();
+        
+        // Reinitialize particles on window resize with debounce
+        let resizeTimeout;
+        window.addEventListener('resize', function() {
+            clearTimeout(resizeTimeout);
+            resizeTimeout = setTimeout(function() {
+                resizeCanvas();
+                initParticles();
+            }, 250);
+        });
+        
+        // Handle mouse leaving the window
+        window.addEventListener('mouseout', function() {
+            mouse.x = null;
+            mouse.y = null;
+        });
+    </script>
+</body>
+</html>
